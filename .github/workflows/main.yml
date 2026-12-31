@@ -1,0 +1,62 @@
+name: Upgrade
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: upgrade-dependencies
+  cancel-in-progress: true
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+        with:
+          ref: master
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      # Bumps every entry in package.json to its latest version, including
+      # major versions of vite, react, react-dom and @vitejs/plugin-react.
+      # --peer holds back versions that would break peer dependencies.
+      - name: Upgrade package.json
+        run: npx --yes npm-check-updates@latest --upgrade --peer
+
+      # A fresh lockfile also upgrades indirect dependencies.
+      - name: Reinstall dependencies
+        run: |
+          rm -rf node_modules package-lock.json
+          npm install
+
+      - name: Build
+        run: npm run build --if-present
+
+      - name: Test
+        run: npm test --if-present
+
+      - name: Open pull request
+        uses: peter-evans/create-pull-request@v8
+        with:
+          base: master
+          branch: chore/upgrade-dependencies
+          delete-branch: true
+          commit-message: "chore(deps): upgrade npm dependencies"
+          title: "chore(deps): upgrade npm dependencies"
+          body: |
+            Automated upgrade of all npm dependencies, including Vite and React.
+            Build and tests (where defined) passed in the upgrade run.
+            Check the release notes for any major version bumps before merging.
+          add-paths: |
+            package.json
+            package-lock.json
